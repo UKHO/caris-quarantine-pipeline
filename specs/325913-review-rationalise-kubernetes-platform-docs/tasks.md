@@ -21,4 +21,4 @@ description: "Task list for PBI 325913 in caris-quarantine-pipeline"
 
 ## Phase 3: Polish
 
-- [ ] T004 [M023] Run assertions, link and repository checks; push and open a PR to `main` without merging.
+- [x] T004 [M023] Run assertions, link and repository checks; push and open a PR to `main` without merging.
