@@ -6,7 +6,7 @@ This repository contains Azure DevOps pipelines that quarantine artifacts pushed
 - **Docker pipeline** (`quarantine-docker-image.yml`): handles `application/vnd.docker.distribution.manifest.v2+json` pushes, performs a Snyk container scan via `templates/container-scan-template.yml`, and promotes images when they pass.
 - **OCI image index pipeline** (`quarantine-oci-image-index.yml`): handles `application/vnd.oci.image.index.v1+json` (multi-arch indexes) pushes, using the same container scan template as the Docker pipeline.
 - **OCI image manifest pipeline** (`quarantine-oci-image-manifest.yml`): handles `application/vnd.oci.image.manifest.v1+json` (single-arch OCI images, e.g. images built by newer `buildx`/BuildKit defaults) pushes, using the same container scan template.
-- **Helm pipeline** (`quarantine-helm-chart.yml`): also handles `application/vnd.oci.image.manifest.v1+json` pushes, treats the payload as a Helm chart, scans it with Snyk IaC using `templates/helm-scan-template.yml`, and publishes scanned charts to all registries.
+- **Helm pipeline** (`quarantine-helm-chart.yml`): also handles `application/vnd.oci.image.manifest.v1+json` pushes, treats the payload as a Helm chart, scans it with Snyk IaC using `templates/helm-scan-template.yml`, and publishes scanned charts to Global Pre and Global Live.
 
 All pipelines subscribe to the same incoming webhook connection (`AcrWebhookConnection`) but use `target.mediaType` filters so only the relevant definition runs any stages.
 
@@ -20,14 +20,15 @@ All pipelines subscribe to the same incoming webhook connection (`AcrWebhookConn
 
 | Registry | Purpose | Service Connection (Docker) | Service Connection (Azure Sub) |
 | --- | --- | --- | --- |
-| `ukhoacr.azurecr.io` | Source — public registry where images/charts arrive | `ukhoacr-docker` | `quarantine-helm-ukhoacr` |
+| `ukhoacr.azurecr.io` | Source — public registry where images/charts arrive | `ukhoacr-docker` | `quarantine-helm-publicacr` |
 | `globalpreacr.azurecr.io` | Global Pre — pre-production (shared platform) | `globalpreacr-docker` | `quarantine-helm-preacr` |
 | `globalliveacr.azurecr.io` | Global Live — production (shared platform) | `globalliveacr-docker` | `quarantine-helm-liveacr` |
 
 ## High-level behavior
 - Listens for ACR webhook pushes (Docker and Helm/OCI) and extracts repository, tag, and registry host from the payload.
 - Pulls the referenced artifact and runs the appropriate Snyk scan (container or IaC).
-- **On success:** rewrites the tag/version with a `-snyk-scanned` suffix and pushes to `scanned/` namespaces in both destination registries (Global Pre → Global Live).
+- **On container success:** rewrites the tag with a `-snyk-scanned` suffix and pushes to `scanned/` namespaces in Global Pre, then Global Live.
+- **On Helm success:** repackages the chart with a `-snyk-scanned` version and pushes it to Global Pre, then pulls the original chart archive from the source and pushes the original version to Global Live.
 - **On failure:** sends a Teams alert only. No vulnerable-tagged artifacts are written.
 - Helm stages authenticate to every registry interaction using `az acr login --expose-token` piped into `helm registry login --password-stdin` for short-lived credentials.
 
@@ -72,12 +73,12 @@ Required service connections (defined via `templates/common-variables.yml`):
 - Uses AzureCLI steps bound to Azure subscriptions (`sourceAzureSubscription`, `preAzureSubscription`, `liveAzureSubscription`) for registry interactions.
 - Pulls the OCI Helm chart, infers the semantic version from the chart manifest, and unpacks it for scanning.
 - Runs `UkhoSnykScanTask@0` in IaC mode against the extracted chart contents.
-- On success, repackages with a `-snyk-scanned` version suffix and pushes to both pre ACRs in a single job, then pulls from source again and pushes original version to both live ACRs in a single job.
+- On success, repackages with a `-snyk-scanned` version suffix and pushes it to Global Pre, then pulls the original chart archive from the source and pushes the original version to Global Live.
 - On failure, sends a Teams notification only.
 
 The Helm pipeline is simplified to avoid unnecessary round-trips:
-- Source is pulled only twice (once for pre, once for live) — no intermediate pull from pre ACRs.
-- Both pre registries and both live registries are pushed to within a single job each, eliminating code duplication.
+- Source is pulled twice (once for Global Pre, once for Global Live) — no intermediate pull from Global Pre.
+- One chart is pushed to each global destination in its respective job; the Helm chart's version differs by destination.
 
 
 ### Helm pipeline module and step templates
@@ -93,15 +94,15 @@ Additional variables the Helm pipeline expects (see `quarantine-helm-chart.yml`)
 
 ## Setup checklist
 1. **Service connections**
-   - Docker: `ukhoacr-docker`, `carispreacr-docker`, `carisliveacr-docker`, `globalpreacr-docker`, `globalliveacr-docker`.
-   - Azure subscriptions for Helm: `quarantine-helm-ukhoacr`, `quarantine-helm-preacr`, `quarantine-helm-liveacr`.
+   - Docker: `ukhoacr-docker`, `globalpreacr-docker`, `globalliveacr-docker`.
+   - Azure subscriptions for Helm: `quarantine-helm-publicacr`, `quarantine-helm-preacr`, `quarantine-helm-liveacr`.
    - `SnykAuth` for Snyk scanning.
    - `AcrWebhookConnection` for the shared webhook resource.
    - Docker registry service connections are configured as **Azure Container Registry - Workload Identity Federation** connections.
 2. **Pipelines**
    - Create four Azure DevOps pipeline definitions pointing to `quarantine-docker-image.yml`, `quarantine-oci-image-index.yml`, `quarantine-oci-image-manifest.yml`, and `quarantine-helm-chart.yml`.
 3. **Permissions**
-   - Docker service principals: AcrPull on source, AcrPush on all destination registries (carispreacr, carisliveacr, globalpreacr, globalliveacr).
+   - Docker service principals: AcrPull on the source registry and AcrPush on `globalpreacr` and `globalliveacr`.
    - Helm Azure subscription SPs: AcrPush + Reader on globalpreacr/globalliveacr (managed via `acr_manager_sp_names` in `caris-infra/terraform/global`).
    - Workload identity federation connections: AcrPull (source) and AcrPush (destinations).
 4. **Extensions**
@@ -115,12 +116,12 @@ Additional variables the Helm pipeline expects (see `quarantine-helm-chart.yml`)
 
 ## Artifact naming conventions
 ### Containers
-- Successful scan: `{registry}/scanned/{repository}:{tag}-snyk-scanned` - pushed to all four destination registries.
+- Successful scan: `{registry}/scanned/{repository}:{tag}-snyk-scanned` - pushed to `globalpreacr` and `globalliveacr`.
 - Failed scan: no artifacts written; Teams alert sent only.
 
 ### Helm charts
-- Successful scan in Pre ACRs: `oci://{preRegistry}/scanned/charts/{chartName}:{chartVersion}-snyk-scanned`.
-- Successful scan in Live ACRs: `oci://{liveRegistry}/scanned/charts/{chartName}:{chartVersion}` (original version, no suffix).
+- Successful scan in Global Pre: `oci://{preRegistry}/scanned/charts/{chartName}:{chartVersion}-snyk-scanned`.
+- Successful scan in Global Live: `oci://{liveRegistry}/scanned/charts/{chartName}:{chartVersion}` (original version, no suffix).
 - Failed scan: no artifacts written; Teams alert sent only.
 
 ## Security considerations
@@ -135,6 +136,6 @@ Additional variables the Helm pipeline expects (see `quarantine-helm-chart.yml`)
 - **Helm auth failures**: verify the Azure subscription has AcrPush + Reader rights on the target registry and that the agent has Helm 3 installed.
 
 ## Validation tips
-- Push a Docker image and confirm the container pipelines push scanned images to all four registries.
-- Push a Helm chart (OCI artifact) and confirm the Helm pipeline rewrites the chart version and pushes to all registries.
+- Push a Docker image and confirm the container pipelines push scanned images to `globalpreacr`, then `globalliveacr`.
+- Push a Helm chart (OCI artifact) and confirm the Helm pipeline pushes the `-snyk-scanned` chart version to Global Pre and the original chart version to Global Live.
 - Push a hardened image and confirm the Helm quarantine pipeline shows `HelmChartScan` as **Skipped**.

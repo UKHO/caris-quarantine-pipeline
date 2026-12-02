@@ -16,8 +16,8 @@ description: "Task list for PBI 325913 in caris-quarantine-pipeline"
 
 ## Phase 2: User Story 1 (P1)
 
-- [ ] T002 [US1] [M023] Write and run failing assertions for the active registry destinations and Helm promotion descriptions, grounded in the templates.
-- [ ] T003 [US1] [M023] Correct the README against the templates; review `SECURITY.md`, correct verified errors, and record unresolved gaps in this spec's `review.md` for M017.
+- [x] T002 [US1] [M023] Write and run failing assertions for the active registry destinations and Helm promotion descriptions, grounded in the templates.
+- [x] T003 [US1] [M023] Correct the README against the templates; review `SECURITY.md`, correct verified errors, and record unresolved gaps in this spec's `review.md` for M017.
 
 ## Phase 3: Polish
 
