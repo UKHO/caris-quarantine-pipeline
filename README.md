@@ -20,7 +20,7 @@ All pipelines subscribe to the same incoming webhook connection (`AcrWebhookConn
 
 | Registry | Purpose | Service Connection (Docker) | Service Connection (Azure Sub) |
 | --- | --- | --- | --- |
-| `ukhoacr.azurecr.io` | Source — public registry where images/charts arrive | `ukhoacr-docker` | `quarantine-helm-publicacr` |
+| `ukhoacr.azurecr.io` | Source — public registry where images/charts arrive | `ukhoacr-docker` | `Public ACR live` |
 | `globalpreacr.azurecr.io` | Global Pre — pre-production (shared platform) | `globalpreacr-docker` | `quarantine-helm-preacr` |
 | `globalliveacr.azurecr.io` | Global Live — production (shared platform) | `globalliveacr-docker` | `quarantine-helm-liveacr` |
 
