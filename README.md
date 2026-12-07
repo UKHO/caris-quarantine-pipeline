@@ -77,7 +77,7 @@ Required service connections (defined via `templates/common-variables.yml`):
 - On failure, sends a Teams notification only.
 
 The Helm pipeline is simplified to avoid unnecessary round-trips:
-- Source is pulled twice (once for Global Pre, once for Global Live) — no intermediate pull from Global Pre.
+- Source is pulled three times (once for scanning, once for Global Pre, and once for Global Live) — no intermediate pull from Global Pre.
 - One chart is pushed to each global destination in its respective job; the Helm chart's version differs by destination.
 
 
