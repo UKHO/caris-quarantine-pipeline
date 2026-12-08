@@ -1,6 +1,6 @@
 Describe 'Quarantine README alignment with pipeline templates' {
     It 'documents only the active global registry destinations' {
-        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel)
         $readme = Get-Content -LiteralPath (Join-Path $repoRoot 'README.md') -Raw
         $commonVariables = Get-Content -LiteralPath (Join-Path $repoRoot 'templates/common-variables.yml') -Raw
         $readme | Should -Match 'globalpreacr\.azurecr\.io'
@@ -12,7 +12,7 @@ Describe 'Quarantine README alignment with pipeline templates' {
     }
 
     It 'describes the distinct container and Helm promotion behavior' {
-        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel)
         $readme = Get-Content -LiteralPath (Join-Path $repoRoot 'README.md') -Raw
         $helmTemplate = Get-Content -LiteralPath (Join-Path $repoRoot 'templates/helm-scan-template.yml') -Raw
         $readme | Should -Match '-snyk-scanned'
@@ -22,7 +22,7 @@ Describe 'Quarantine README alignment with pipeline templates' {
     }
 
     It 'contains a usable security notice' {
-        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel)
         $securityNotice = Get-Content -LiteralPath (Join-Path $repoRoot 'SECURITY.md') -Raw
         $securityNotice | Should -Not -Match 'confidentially'
         $securityNotice | Should -Match 'confidentiality'
