@@ -1,0 +1,4 @@
+"Repository","Tag","Kind","Platforms","ConfigOs","Expect","OldOs","OldSkip","OldError","NewOs","NewSkip","NewError","Verdict"
+"windows/k8s/sig-storage/csi-node-driver-registrar","v2.17.0","list","linux/amd64 windows/amd64 windows/amd64 linux/arm linux/arm linux/arm64 linux/ppc64le linux/s390x",,"windows","linux","false",,"windows","false",,"expected (windows/ list)"
+"k8s/sig-storage/csi-node-driver-registrar","v2.17.0","list","linux/amd64 windows/amd64 windows/amd64 linux/arm linux/arm linux/arm64 linux/ppc64le linux/s390x",,"linux","linux","false",,"linux","false",,"same"
+"windows/test/linux-only-list","v2.17.0","list","linux/amd64 linux/arm linux/arm linux/arm64 linux/ppc64le linux/s390x",,"fail","linux","false",,,,"Manifest list windows/test/linux-only-list:v2.17.0 is under windows/ but has no runnable windows entry (found: linux/amd64, linux/arm, linux/arm, linux/arm64, linux/ppc64le, linux/s390x).","expected (windows/ list)"
