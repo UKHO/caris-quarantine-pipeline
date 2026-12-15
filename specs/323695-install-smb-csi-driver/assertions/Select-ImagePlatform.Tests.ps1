@@ -110,3 +110,106 @@ Describe 'Select-ImagePlatform' {
         }
     }
 }
+
+Describe 'detect-platform.yml and README (static checks)' {
+    BeforeAll {
+        $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+        $script:StepPath = Join-Path $script:RepoRoot 'templates\steps\detect-platform.yml'
+        $script:StepText = Get-Content -Raw $script:StepPath
+        $script:Readme = Get-Content -Raw (Join-Path $script:RepoRoot 'README.md')
+    }
+
+    It 'calls Select-ImagePlatform.ps1 from the az path' {
+        $script:StepText | Should -Match '(?s)az acr manifest show.*?& \$selector[^\r\n]*-Manifest \$azManifest'
+    }
+
+    It 'calls Select-ImagePlatform.ps1 from the REST path' {
+        $script:StepText | Should -Match '(?s)Invoke-RestMethod -Uri "https://\$registry/v2/\$repository/manifests/\$tag".*?& \$selector[^\r\n]*-Manifest \$restManifest'
+    }
+
+    It 'resolves the script from the checked-out repository' {
+        $script:StepText | Should -Match 'scripts/container/Select-ImagePlatform\.ps1'
+    }
+
+    It 'still sets the os and skip outputs' {
+        $script:StepText | Should -Match ([regex]::Escape('##vso[task.setvariable variable=os;isOutput=true]'))
+        $script:StepText | Should -Match ([regex]::Escape('##vso[task.setvariable variable=skip;isOutput=true]true'))
+        $script:StepText | Should -Match ([regex]::Escape('##vso[task.setvariable variable=skip;isOutput=true]false'))
+        $script:StepText | Should -Match '(?m)^\s+name: platform\s*$'
+    }
+
+    It 'has no inline first-entry platform selection left' {
+        $script:StepText | Should -Not -Match 'platform\.os[^\r\n]*Select-Object -First 1'
+    }
+
+    It 'documents the windows/ rule in the README' {
+        $script:Readme | Should -Match 'Select-ImagePlatform\.ps1'
+        $script:Readme | Should -Match '(?s)`windows/`.*?Windows'
+    }
+
+    It 'parses as YAML' {
+        $parsed = $null
+        if (Get-Command ConvertFrom-Yaml -ErrorAction SilentlyContinue) {
+            $parsed = $script:StepText | ConvertFrom-Yaml
+        }
+        elseif (Get-Command yq -ErrorAction SilentlyContinue) {
+            $null = & yq eval '.' $script:StepPath
+            $LASTEXITCODE | Should -Be 0
+            $parsed = 'parsed by yq'
+        }
+        else {
+            throw 'No YAML parser available (install powershell-yaml or yq).'
+        }
+        $parsed | Should -Not -BeNullOrEmpty
+    }
+
+    It 'has an inline script that parses as PowerShell' {
+        $match = [regex]::Match($script:StepText, '(?s)inlineScript: \|\r?\n(.*)$')
+        $match.Success | Should -Be $true
+        # Substitute Azure Pipelines template expressions and macros as the agent would.
+        $script = $match.Groups[1].Value -replace '\$\{\{[^}]*\}\}', 'x' -replace '\$\([A-Za-z.]+\)', 'x'
+        $errors = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseInput($script, [ref]$null, [ref]$errors)
+        ($errors | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }) -join '; ' | Should -Be ''
+    }
+
+    Context 'inline script with a stubbed az' {
+        BeforeAll {
+            function script:Invoke-DetectStep {
+                param([string] $Repository, [string] $Json)
+                $inline = [regex]::Match($script:StepText, '(?s)inlineScript: \|\r?\n(.*)$').Groups[1].Value
+                $inline = $inline.Replace('${{ parameters.sourceHost }}', 'ukhoacr.azurecr.io').
+                    Replace('${{ parameters.sourceRepository }}', $Repository).
+                    Replace('${{ parameters.sourceTag }}', 'v1').
+                    Replace('$(Build.SourcesDirectory)', $script:RepoRoot)
+                $path = Join-Path $TestDrive 'detect.ps1'
+                Set-Content -Path $path -Value $inline
+                $global:StubAzJson = $Json
+                function global:az { $global:LASTEXITCODE = 0; $global:StubAzJson }
+                try { (& $path 6>&1 | Out-String) }
+                finally { Remove-Item function:\az -ErrorAction SilentlyContinue }
+            }
+            $script:LinuxFirst = '{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}},{"platform":{"os":"windows","architecture":"amd64"}}]}'
+        }
+
+        It 'sets os=windows for a windows/ list with Linux first' {
+            $out = Invoke-DetectStep -Repository 'windows/k8s/sig-storage/csi-node-driver-registrar' -Json $script:LinuxFirst
+            $out | Should -Match ([regex]::Escape('##vso[task.setvariable variable=os;isOutput=true]windows'))
+            $out | Should -Match ([regex]::Escape('##vso[task.setvariable variable=skip;isOutput=true]false'))
+        }
+
+        It 'keeps os=linux for the same list outside windows/' {
+            $out = Invoke-DetectStep -Repository 'k8s/sig-storage/csi-node-driver-registrar' -Json $script:LinuxFirst
+            $out | Should -Match ([regex]::Escape('##vso[task.setvariable variable=os;isOutput=true]linux'))
+        }
+
+        It 'sets skip=true for a signature index' {
+            $out = Invoke-DetectStep -Repository 'foo' -Json '{"manifests":[{"artifactType":"application/vnd.cncf.notary.signature"}]}'
+            $out | Should -Match ([regex]::Escape('##vso[task.setvariable variable=skip;isOutput=true]true'))
+        }
+
+        It 'fails for a windows/ list with no windows entry' {
+            { Invoke-DetectStep -Repository 'windows/foo' -Json '{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}}]}' } | Should -Throw
+        }
+    }
+}
