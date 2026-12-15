@@ -185,9 +185,12 @@ Describe 'detect-platform.yml and README (static checks)' {
                 $path = Join-Path $TestDrive 'detect.ps1'
                 Set-Content -Path $path -Value $inline
                 $global:StubAzJson = $Json
+                $global:StubRestCalls = 0
                 function global:az { $global:LASTEXITCODE = 0; $global:StubAzJson }
+                # Keep the REST fallback off the network: fail deterministically, as an unreachable registry would.
+                function global:Invoke-RestMethod { $global:StubRestCalls++; throw 'stubbed REST call' }
                 try { (& $path 6>&1 | Out-String) }
-                finally { Remove-Item function:\az -ErrorAction SilentlyContinue }
+                finally { Remove-Item function:\az, function:\Invoke-RestMethod -ErrorAction SilentlyContinue }
             }
             $script:LinuxFirst = '{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}},{"platform":{"os":"windows","architecture":"amd64"}}]}'
         }
@@ -206,6 +209,9 @@ Describe 'detect-platform.yml and README (static checks)' {
         It 'sets skip=true for a signature index' {
             $out = Invoke-DetectStep -Repository 'foo' -Json '{"manifests":[{"artifactType":"application/vnd.cncf.notary.signature"}]}'
             $out | Should -Match ([regex]::Escape('##vso[task.setvariable variable=skip;isOutput=true]true'))
+            # The REST fallback ran against the stub, not the live registry.
+            $out | Should -Match 'REST API fallback failed: stubbed REST call'
+            $global:StubRestCalls | Should -BeGreaterThan 0
         }
 
         It 'fails for a windows/ list with no windows entry' {
