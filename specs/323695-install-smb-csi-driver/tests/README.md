@@ -22,7 +22,7 @@ They are a one-off, repeatable check, not a CI regression test.
    It runs both scripts against every captured manifest, with `az` and `Invoke-RestMethod` stubbed to serve the captured data. Each script runs with `$ErrorActionPreference = 'Stop'`, as `AzureCLI@2` does. This exercises the whole step (fetch, fallbacks, referrer handling, `os` and `skip` outputs), not only `Select-ImagePlatform.ps1`. With `-RestOnly`, the stubbed `az acr manifest show` fails, so every case goes through the REST fallback path instead.
 4. **Check.** `Invoke-PlatformComparison.ps1` runs all of the above and exits 1 if any check fails:
    - a **control** run (old against old) must match on every tag, which proves the harness itself is deterministic;
-   - on all tags, on the `az` and REST paths, no difference may occur outside a `windows/` manifest list (`UNEXPECTED`);
+   - on all tags, on the `az` and REST paths, no difference may occur outside a `windows/` manifest list, and a difference for a `windows/` list must be what the new rule requires, worked out from the manifest: `windows` (not skipped) when the list has a Windows entry, otherwise the missing-windows failure; a referrer index must not change. Anything else is `UNEXPECTED`;
    - the positive controls must give the expected result on both paths.
 
 ## How to run it

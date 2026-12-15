@@ -13,7 +13,9 @@
 .OUTPUTS
     One row per case (also written to OutPath as CSV). Verdict is:
       same                       old and new produce the same os, skip and pass/fail
-      expected (windows/ list)   they differ, for a manifest list under windows/ (the intended change)
+      expected (windows/ list)   they differ, for a manifest list under windows/, and the new outcome is what the
+                                 windows/ rule requires (windows when a Windows entry exists, otherwise the
+                                 missing-windows failure; referrer indexes must not change)
       UNEXPECTED                 they differ anywhere else
 #>
 [CmdletBinding()]
@@ -101,6 +103,17 @@ function Invoke-Replay($Side, $Capture) {
     [pscustomobject]$r
 }
 
+# A changed outcome for a windows/ manifest list is only expected if it is what the new rule should give,
+# worked out from the manifest independently of the code under test.
+function Test-WindowsListOutcome($Manifest, $New) {
+    $runnable = @($Manifest.manifests | Where-Object { $_.platform.os -and $_.platform.os -ne 'unknown' })
+    if ($runnable.Count -eq 0) { return $false }   # referrer index: the rule must not change it
+    if ($runnable | Where-Object { $_.platform.os -eq 'windows' }) {
+        return (-not $New.Error -and $New.Os -eq 'windows' -and $New.Skip -eq 'false')
+    }
+    [bool]($New.Error -match 'under windows/ but has no runnable windows entry')
+}
+
 try {
     $results = foreach ($c in $captures) {
         $o = Invoke-Replay $sides.Old $c
@@ -112,7 +125,7 @@ try {
         }
         $same = ($o.Os -eq $n.Os) -and ($o.Skip -eq $n.Skip) -and ([bool]$o.Error -eq [bool]$n.Error)
         $verdict = if ($same) { 'same' }
-            elseif ($c.Repository -like 'windows/*' -and $kind -eq 'list') { 'expected (windows/ list)' }
+            elseif ($c.Repository -like 'windows/*' -and $kind -eq 'list' -and (Test-WindowsListOutcome $manifest $n)) { 'expected (windows/ list)' }
             else { 'UNEXPECTED' }
         [pscustomobject]@{
             Repository = $c.Repository; Tag = $c.Tag; Kind = $kind; Platforms = $platforms; ConfigOs = $c.ConfigOs
