@@ -23,8 +23,8 @@ description: "Task list for Install the SMB CSI Driver through Flux for Minikube
 
 ## Phase 2: User Story 1 (P1) — M023
 
-- [ ] T002 [US1] Write `assertions/Select-ImagePlatform.Tests.ps1` (Pester 4 and 5 syntax) with the cases in plan.md Verification: the `windows/` rule plus one case for each of today's paths. It must fail first (script missing).
-- [ ] T003 [US1] Add `scripts/container/Select-ImagePlatform.ps1` (FR-001–FR-003): parameters `-Repository`, `-Tag`, `-Manifest`, `-ConfigOs`; returns `Os`, `Skip`; throws for a `windows/` list with no Windows entry. T002 passes; commit (referencing M023) and push.
+- [x] T002 [US1] Write `assertions/Select-ImagePlatform.Tests.ps1` (Pester 4 and 5 syntax) with the cases in plan.md Verification: the `windows/` rule plus one case for each of today's paths. It must fail first (script missing).
+- [x] T003 [US1] Add `scripts/container/Select-ImagePlatform.ps1` (FR-001–FR-003): parameters `-Repository`, `-Tag`, `-Manifest`, `-ConfigOs`; returns `Os`, `Skip`; throws for a `windows/` list with no Windows entry. T002 passes; commit (referencing M023) and push.
 
 ## Phase 3: Wire in and document — M024
 
