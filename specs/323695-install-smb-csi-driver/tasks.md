@@ -28,5 +28,5 @@ description: "Task list for Install the SMB CSI Driver through Flux for Minikube
 
 ## Phase 3: Wire in and document — M024
 
-- [ ] T004 [US1] Extend `assertions/Select-ImagePlatform.Tests.ps1` with the static checks in plan.md Verification (both call sites, unchanged `os`/`skip` outputs, no inline first-entry selection, README rule, YAML parses). They must fail first.
-- [ ] T005 [US1] Make `templates/steps/detect-platform.yml` call the script from both the `az` and the REST paths, keeping its outputs (FR-004). Update the README (FR-005, Troubleshooting line). T004 passes; run `critical-review`; commit and push. Open the PR `323695-install-smb-csi-driver` → `main`: explain the cause, say that only `windows/` lists change, and ask the user to merge (U017), then delete the `ukhoacr` tag and run the import (U018).
+- [x] T004 [US1] Extend `assertions/Select-ImagePlatform.Tests.ps1` with the static checks in plan.md Verification (both call sites, unchanged `os`/`skip` outputs, no inline first-entry selection, README rule, YAML parses). They must fail first.
+- [x] T005 [US1] Make `templates/steps/detect-platform.yml` call the script from both the `az` and the REST paths, keeping its outputs (FR-004). Update the README (FR-005, Troubleshooting line). T004 passes; run `critical-review`; commit and push. Open the PR `323695-install-smb-csi-driver` → `main`: explain the cause, say that only `windows/` lists change, and ask the user to merge (U017), then delete the `ukhoacr` tag and run the import (U018).
