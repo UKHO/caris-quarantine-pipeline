@@ -62,7 +62,7 @@ README.md                                    # windows/ routing
   - no inline `Select-Object -First 1` platform selection is left;
   - the README mentions the `windows/` rule;
   - the YAML parses (ConvertFrom-Yaml, else `yq`, else fail).
-- **Regression comparison (not a gate):** [tests/README.md](tests/README.md) replays the detect step at the pre-PR commit and the PR head against every ukhoacr tag (257 on 2026-12-15) on both the `az` and REST paths, plus positive controls. All tags were unchanged; results are in `tests/results/`.
+- **Regression comparison (not a gate):** [tests/README.md](tests/README.md) replays the detect step at the pre-PR commit and the PR head against every ukhoacr tag (257 on 2026-12-15) on both the `az` and REST paths, plus positive controls. All tags were unchanged; the README records the summary.
 - **Live:** master assumption 0009 after U017 and U018, using platform-bootstrap `Test-WindowsRegistrarImage.ps1`.
 
 ## Complexity Tracking

@@ -48,7 +48,7 @@ Outputs go to `out/`, which is gitignored: `captures.json`, `captures-positive.j
 
 ## Results, 2026-12-15
 
-Run by the factory for PBI 323695: old `a4adf72` (PR base), new `3f08d8e` (PR head). The CSVs are in [results/2026-12-15/](results/2026-12-15/). The raw captures are not committed; rerun the capture to regenerate them.
+Run by the factory for PBI 323695: old `a4adf72` (PR base), new `3f08d8e` (PR head). The result CSVs and raw captures are not committed; rerun the comparison to regenerate them in `out/`.
 
 | Run | Cases | Same | Expected change | Unexpected | Detect fails (new) | Result |
 |---|---|---|---|---|---|---|
