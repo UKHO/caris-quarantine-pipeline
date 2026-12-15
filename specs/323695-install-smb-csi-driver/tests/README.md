@@ -6,7 +6,7 @@ They are a one-off, repeatable check, not a CI regression test.
 
 ## How it works
 
-1. **Capture (read-only).** `Get-AcrManifests.ps1` lists every repository and tag in `ukhoacr` and saves each tag's manifest (`az acr manifest show`). For single-platform manifests it also saves the config blob's `os`, read over the registry REST API. Nothing in the registry changes. The registry token stays in memory and is never written or printed.
+1. **Capture (read-only).** `Get-AcrManifests.ps1` lists every repository and tag in `ukhoacr` and saves each tag's manifest (`az acr manifest show`). For single-platform manifests it also saves the config blob's `os`, read over the registry REST API. Nothing in the registry changes. The registry token stays in memory and is never written or printed. The capture stops if any repository's tags cannot be listed, and `Compare-DetectPlatform.ps1` refuses captures with a recorded error, so an incomplete or failed capture cannot report PASS.
 2. **Positive controls.** `ukhoacr` has no `windows/` manifest list whose first entry is Linux, so the real tags never reach the changed rule. `New-PositiveControls.ps1` fetches the real upstream `registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.17.0` list (anonymous, read-only) and builds three cases from it:
 
    | Case | Manifest | Expected with the PR |
