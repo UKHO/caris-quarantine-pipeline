@@ -28,6 +28,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $captures = Get-Content $CapturePath -Raw | ConvertFrom-Json
+# A capture that failed to read would replay as missing data (for example os=null, then linux) and hide a difference.
+$failed = @($captures | Where-Object Error)
+if ($failed) {
+    throw "$($failed.Count) captures have errors; recapture before comparing: " +
+        (($failed | ForEach-Object { "$($_.Repository):$($_.Tag) ($($_.Error))" }) -join '; ')
+}
 
 function Get-Inline([string] $Ref) {
     $text = (git -C $RepoRoot show "${Ref}:templates/steps/detect-platform.yml") -join "`n"
