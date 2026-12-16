@@ -43,6 +43,8 @@ All pipelines subscribe to the same incoming webhook connection (`AcrWebhookConn
 | `templates/container-scan-template.yml` | Container workflow: ScanContainer → PushToGlobalPreACR → PushToGlobalLiveACR → alerts. |
 | `templates/helm-scan-template.yml` | Helm workflow: ScanHelmChart → PushHelmToPreACRs (Global Pre) → PushHelmToLiveACRs (Global Live) → alerts. |
 | `templates/common-variables.yml` | Shared variable definitions for all pipelines (service connections, registry hosts, Snyk config, global registry details). |
+| `templates/steps/detect-platform.yml` | Reusable step that reads the pushed manifest and sets the `platform.os` and `platform.skip` outputs that route the container scan and promotion. |
+| `scripts/container/Select-ImagePlatform.ps1` | Pure platform-selection rule called by `detect-platform.yml` (see [Platform routing](#platform-routing)). |
 | `scripts/helm/HelmPipeline.psm1` | PowerShell module: Helm/ACR helper functions used by the Helm pipeline. |
 | `scripts/helm/HelmPipeline.psd1` | PowerShell module manifest. |
 | `templates/steps/azurecli-pscore.yml` | Reusable step wrapping `AzureCLI@2` with PowerShell Core; supports optional step name and auto-import of `HelmPipeline`. |
@@ -62,6 +64,16 @@ All pipelines subscribe to the same incoming webhook connection (`AcrWebhookConn
 - On success, pushes the scanned image (tagged `-snyk-scanned`) to the global registries:
   - **Global path:** PushToGlobalPreACR (ENG) → PushToGlobalLiveACR (BUS)
 - On failure, sends a Teams notification only.
+
+### Platform routing
+The `Detect` job runs `templates/steps/detect-platform.yml`, which fetches the manifest (with `az acr manifest show`, falling back to the registry REST API) and passes it to [scripts/container/Select-ImagePlatform.ps1](scripts/container/Select-ImagePlatform.ps1). The script sets `platform.os` (Windows jobs run on `NautilusRelease`, everything else on `Tiberius`) and `platform.skip`:
+- **Manifest list under `windows/`:** scanned and promoted as Windows. If the list has runnable entries but none for Windows, the `Detect` job fails rather than promoting the wrong platform.
+- **Any other manifest list:** the first entry whose `platform.os` is set and not `unknown`.
+- **List with no runnable entries, or a manifest with a `subject`:** a signature or referrer; scan and promotion are skipped.
+- **Single-platform manifest:** the OS in its config blob.
+- **Nothing readable:** skipped if the tag is a `sha256-<digest>` referrer tag, otherwise treated as Linux.
+
+The rule is unit-tested by `specs/323695-install-smb-csi-driver/assertions/Select-ImagePlatform.Tests.ps1` (`Invoke-Pester -Script <path>`).
 
 Required service connections (defined via `templates/common-variables.yml`):
 - Docker: `ukhoacr-docker`, `globalpreacr-docker`, `globalliveacr-docker`
@@ -133,6 +145,8 @@ Additional variables the Helm pipeline expects (see `quarantine-helm-chart.yml`)
 - **Pipeline not triggering**: confirm the webhook filters (`target.mediaType`) match the manifest type you are pushing.
 - **Wrong pipeline triggered**: Azure DevOps will still start all pipeline definitions, but the manifest filter ensures only the matching one runs any jobs.
 - **Empty webhook parameters**: ensure you reference `${{ parameters.AcrWebhookTrigger.* }}` inside the YAML; runtime variables will be empty.
+- **Multi-arch image promoted as the wrong platform**: a manifest list outside `windows/` is promoted as its first runnable entry, so a list that starts with `linux/amd64` becomes a Linux image. To get the Windows variant, import it under `windows/`. If an existing `scanned/windows/...` tag is wrong, delete the source tag in `ukhoacr` and import it again so the push re-triggers quarantine.
+- **`Detect` fails with "no runnable windows entry"**: the image under `windows/` has no Windows variant; import it outside `windows/` or choose an image that publishes one.
 - **Helm auth failures**: verify the Azure subscription has AcrPush + Reader rights on the target registry and that the agent has Helm 3 installed.
 
 ## Validation tips
